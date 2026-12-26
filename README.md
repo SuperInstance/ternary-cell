@@ -16,16 +16,16 @@ This design follows the **data-oriented design** (DOD) philosophy: separate data
 
 ### Cell Layout
 
-```rust
+```text
 pub struct Cell {
     pub state: i8,   // -1, 0, or +1   (1 byte)
-    pub dwell: u8,   // ticks in current state, wraps at 255  (1 byte)
-    pub flips: u8,   // lifetime transition count, wraps at 255  (1 byte)
+    pub dwell: u8,   // ticks in current state, stops at 255  (1 byte)
+    pub flips: u8,   // lifetime transition count, stops at 255  (1 byte)
 }
 // Total: 3 bytes. No padding (all fields are u8-compatible).
 ```
 
-The `assert!(std::mem::size_of::<Cell>() <= 3)` test enforces this at compile time.
+A test checks that `size_of::<Cell>()` is at most 3.
 
 ### State Transitions
 
@@ -35,7 +35,7 @@ All transitions are O(1):
 |-----------|--------|
 | `set(new_state)` | If different: update state, reset dwell, increment flips |
 | `tick()` | Increment dwell (saturating) |
-| `flip()` | Negate state (+1 ↔ -1, 0 stays 0), increment flips |
+| `flip()` | Negate state (+1 ↔ -1) and increment flips; nothing on 0 |
 | `tunnel(target)` | If state == 0: transition to target (forgiveness) |
 | `trap()` | If state ≠ 0: force to 0 (inhibition) |
 
@@ -49,7 +49,7 @@ For a population of N cells, the key statistics are:
 
 **Shannon entropy**: $H = -\sum_{v \in \{-1,0,1\}} p_v \log_2 p_v$ where $p_v = n_v / N$. Maximum $H = \log_2 3 \approx 1.585$. O(N).
 
-**Flip rate**: $\bar{f} = \frac{1}{N}\sum_i \text{flips}_i$ — measures population volatility. O(N).
+**Flip rate**: $\bar{f} = \frac{1}{N}\sum_i \text{flips}_i$ — mean lifetime flips per cell. O(N).
 
 **Health classification**:
 | State | Condition |
@@ -101,7 +101,7 @@ match health(&cells) {
 // Random population from entropy
 use ternary_cell::{Rng, random_pop};
 let mut rng = Rng::new(42);
-let pop = random_pop(1000, 0.33, 0.34, &mut rng);
+let pop = random_pop(1000, 0.33, 0.34, &mut rng).unwrap();
 ```
 
 ## API
@@ -144,13 +144,13 @@ The cell is the irreducible unit of the **γ + η = C** conservation principle:
 - **η (dynamics)**: the stream of ticks, flips, tunnels, and traps that perturb the population
 - **C (conservation)**: the total charge invariant — $\gamma = \sum s_i$ is conserved under symmetric perturbations (equal +1→0 and -1→0 transitions)
 
-The `tunnel` operation represents **forgiveness** — allowing a neutral cell to commit to a direction. The `trap` operation represents **inhibition** — forcing an active cell back to neutral. Together, they implement a ternary relaxation mechanism that prevents pathological lock-in: the 0 state acts as a universal screen, ensuring Z₃ cyclic dominance rather than binary polarization.
+The `tunnel` operation represents **forgiveness** — allowing a neutral cell to commit to a direction. The `trap` operation represents **inhibition** — forcing an active cell back to neutral.
 
 ## References
 
 - Nystrom, J. (2022). *Data-Oriented Design*. — Cache-friendly data layout principles.
-| Wolfram, S. (2002). *A New Kind of Science*. — Cellular automata and computational universality.
-| Toffoli, T. & Margolus, N. (1987). *Cellular Automata Machines*. MIT Press.
-| Gardner, M. (1970). *Mathematical Games: The Fantastic Combinations of John Conway's New Solitaire Game "Life"*. Scientific American.
+- Wolfram, S. (2002). *A New Kind of Science*. — Cellular automata and computational universality.
+- Toffoli, T. & Margolus, N. (1987). *Cellular Automata Machines*. MIT Press.
+- Gardner, M. (1970). *Mathematical Games: The Fantastic Combinations of John Conway's New Solitaire Game "Life"*. Scientific American.
 
 ## License: MIT
